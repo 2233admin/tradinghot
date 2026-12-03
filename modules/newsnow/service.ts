@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import type { ServerResponse } from "node:http";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { canonicalSourceId, newsnowSources, sourceIntervalMs } from "./registry.ts";
 import { readSource } from "./reader.ts";
 import type { NewsnowFeedResponse, NewsnowSourcesResponse } from "./types.ts";
@@ -26,7 +27,8 @@ export async function loadGetters(): Promise<Map<string, SourceGetter>> {
     if (!entry.isFile() || !entry.name.endsWith(".ts")) continue;
     // The adapters are a runtime registry: which files are there is only known when the service
     // starts, so they cannot be named at author time and are loaded one by one.
-    const loaded = await import(path.join(entry.parentPath, entry.name)) as { default?: unknown };
+    // A Windows path needs a file:// URL: the loader reads "F:\..." as a scheme named "f".
+    const loaded = await import(pathToFileURL(path.join(entry.parentPath, entry.name)).href) as { default?: unknown };
     const exported = loaded.default;
     if (typeof exported === "function") {
       const id = entry.name === "index.ts" ? path.basename(entry.parentPath) : entry.name.replace(/\.ts$/, "");

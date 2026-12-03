@@ -80,6 +80,9 @@ services:
       NODE_ENV: production
       NEWSNOW_HOST: 0.0.0.0
       NEWSNOW_PORT: "3002"
+      # The same egress the collectors use: without it every upstream name resolves to the network's fake address.
+      EGRESS_PROXY_URL: ${EGRESS_PROXY_URL:-}
+      PRIVATE_FEED_HOSTS: ${PRIVATE_FEED_HOSTS:-}
 
   web:
     <<: *app

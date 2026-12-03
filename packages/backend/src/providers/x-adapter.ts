@@ -4,6 +4,7 @@
 // touched — unlike the opencli path, which works in the tab that is in front.
 import net from "node:net";
 import { credential } from "../config.ts";
+import { guardedFetch } from "../lib/http-fetch.ts";
 import type { SdMedia, SdTweet } from "./socialdata.ts";
 import { browserXQuota, BrowserXThrottleError, permitBrowserXSearch, restBrowserXSession } from "./x-quota.ts";
 
@@ -115,6 +116,32 @@ async function browserXSearch(query: string, limit: number): Promise<XAdapterRow
     } catch { fail(new BrowserXUnavailable("the browser reader answered with something that is not JSON")); }
   });
   return promise;
+}
+
+/**
+ * One search through the host's browser reader (scripts/x-browser-reader.mjs): the browser session the
+ * user is signed into, read over HTTP. The reader lives on the host, so its address is a listed private
+ * feed host and its answer is checked like any other private service.
+ */
+export async function searchTweetsInBrowserReader(opts: { query: string; limit: number }): Promise<SdTweet[]> {
+  const base = credential("collectors", "X_READER_URL");
+  if (!base) throw new BrowserXUnavailable("no browser reader on this machine");
+  await permitBrowserXSearch();
+  const res = await guardedFetch(`${base.replace(/\/$/, "")}/x-search`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ query: opts.query, limit: opts.limit }),
+    timeoutMs: 120_000,
+    maxBytes: 8 * 1024 * 1024,
+    privateFeedHost: true,
+  });
+  const answer = JSON.parse(res.text()) as { ok?: boolean; rows?: XAdapterRow[]; reason?: string };
+  if (answer.ok !== true) {
+    const reason = answer.reason ?? "the browser reader refused the search";
+    if (/rate|quota|429/i.test(reason)) throw refusedByX(reason);
+    throw new BrowserXUnavailable(reason);
+  }
+  return (answer.rows ?? []).map(adapterRowToTweet);
 }
 
 /**

@@ -1,0 +1,15 @@
+{
+  "name": "@aihot/monitor",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./module.ts",
+    "./server": "./server.ts",
+    "./route": "./route.tsx"
+  },
+  "dependencies": {
+    "@aihot/backend": "*",
+    "@aihot/contracts": "*",
+    "react": "19.3.0"
+  }
+}

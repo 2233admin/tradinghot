@@ -292,6 +292,8 @@ http.createServer((req, res) => {
 
 没有 `SOCIALDATA_API_KEY` 时，程序用本机 opencli 的 `twitter search`，借浏览器里已登录的 X 会话执行查询，不产生付费请求。前提：Chrome 安装 OpenCLI 扩展并在 x.com 登录（`opencli twitter whoami` 能看到账号）；同时连着多个 Browser Bridge 配置时，在 `.env` 填 `X_OPENCLI_PROFILE=<profile>`（`opencli profile list` 查看），重启 API 与 worker。浏览器按账号分别搜索，同一进程最多并行两条 X 搜索；这一限制不跨进程，多个进程仍共享浏览器和平台额度。每次最多读 60 条且不返回可续读游标；已观察的帖子会按身份去重保存，但无法证明结果完整，因此不推进覆盖水位、不丢弃已有付费分页位置，后台运行记录标为覆盖未验证。无效响应报错，不当成空结果。首次导入完成后记录导入时间，后续发现的新帖不会一直按历史导入处理。X 长文（Article）正文仍要 SocialData 的 `getArticle`，没有 key 时正文只保留推文文本。配置 key 后自动回到付费接口。
 
+浏览器在主机上、采集在容器里时，用主机侧读取器：主机跑 `node scripts/x-browser-reader.mjs`，它用 Browser Bridge（`bbx`）驱动已登录 X 的浏览器会话读一次搜索，把帖子按采集器要的格式回答出来；容器侧在 `.env` 填 `X_READER_URL=http://host.docker.internal:8788`，并把 `host.docker.internal` 加进 `PRIVATE_FEED_HOSTS`。信源 JSON 里写 `"via": "browser-reader"` 选这个读取器（可选 `kaze`、`browsermcp`）。读取器一次只做一个搜索、两次搜索之间留几秒间隔：X 的搜索页在同一个会话连着被问时自己会报错，那不是空结果，采集器会报错并留到下一轮。
+
 使用 SocialData 时，生产自动采集的普通账号会被自动合并成一次搜索（每次最多二十几个账号），省请求数；单个信源的手动预览不是合并采集。
 
 ### mp_account
