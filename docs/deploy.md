@@ -273,6 +273,16 @@ BROWSERMCP_BRIDGE_SOCKET=$HOME/.local/state/tradinghot/browsermcp/bridge.sock \
 
 它只接受三种请求：论坛单帖的正文、社区列表、Truth Social 官方账号的接口；其他地址一律拒绝。套接字目录必须私有（0700，属于运行服务的用户）。worker 侧把同一个目录挂进容器并设 `BROWSERMCP_BRIDGE_SOCKET`，浏览器扩展（BrowserMCP）要装在真正装浏览器的机器上并保持登录状态。桥不可用时该信源这一轮读不到正文，资料仍以标题入库，正文标为未确认。
 
+### 读 X（推特）的浏览器会话（主机侧读取器）
+
+X 的搜索只有登录后的会话才答得上来。浏览器在主机上、采集在容器里时，主机跑一个只读的小服务：
+
+```bash
+node scripts/x-browser-reader.mjs
+```
+
+它用 Browser Bridge（`bbx`）驱动已登录 X 的浏览器会话读一次搜索，把帖子按采集器要的格式回答出来；容器侧在 `.env` 填 `X_READER_URL=http://host.docker.internal:8788`，并把 `host.docker.internal` 加进 `PRIVATE_FEED_HOSTS`，重启 API 与 worker。X 源用 `"via": "browser-reader"` 选它。
+
 ### 管理员会话与配置变更
 
 会话绑定登录方式、登录时的管理员凭据或飞书身份。修改管理员密码、飞书管理员名单或会话密钥后，应重启所有 API 进程，使它们加载相同的新配置；只编辑配置文件不代表正在运行的进程已生效，混用旧代码或旧配置的进程不能提供统一撤权。

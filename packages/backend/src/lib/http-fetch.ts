@@ -4,7 +4,8 @@ import { addAbortListener } from "node:events";
 import { Agent, Pool, ProxyAgent, fetch as undiciFetch, type Dispatcher } from "undici";
 import { config } from "../config.ts";
 import { assertPublicUrl, guardedLookup } from "./url.ts";
-import { createEgressProxy, createEgressResolver, OUTBOUND_HTTP_OPTIONS } from "./egress-proxy.ts";
+import { lookup } from "node:dns/promises";
+import { createEgressProxy, createEgressResolver, createPinnedDirectAgent, OUTBOUND_HTTP_OPTIONS, type EgressResolver } from "./egress-proxy.ts";
 import { DEPLOYMENT, SITE } from "@aihot/site";
 
 /**
@@ -23,11 +24,20 @@ export type EgressRoute = "egress" | "direct";
 let proxyAgent: ProxyAgent | null = null;
 let directAgent: Agent | null = null;
 let privateFeedAgent: Agent | null = null;
+let pinnedDirectAgent: Agent | null = null;
 let pinnedCurve: Agent | null = null;
-let resolveEgress: ReturnType<typeof createEgressResolver> | null = null;
+const egressResolvers = new Map<string, EgressResolver>();
 
+/** The resolver of one proxy: the answers it gives belong to that proxy, not to any other. */
 function egressResolver() {
-  return resolveEgress ??= createEgressResolver(config.egressProxyUrl!);
+  const url = config.egressProxyUrl!;
+  let resolver = egressResolvers.get(url);
+  if (!resolver) {
+    // A name the DNS service does not know (a private host) is answered by the system resolver.
+    resolver = createEgressResolver(url, async (host) => (await lookup(host, { all: true })).map((answer) => answer.address));
+    egressResolvers.set(url, resolver);
+  }
+  return resolver;
 }
 
 function hostOf(url: URL): string {
@@ -59,7 +69,12 @@ function dispatcherFor(viaProxy: boolean, privateHost: boolean): Dispatcher | un
     } });
     return privateFeedAgent;
   }
-  // Direct connections resolve through the guarded lookup: the address actually dialled is checked.
+  // A name the proxy skips is checked and dialled at an address from the DNS service over the proxy,
+  // because the local resolver answers a fake address here; without a proxy the guarded lookup is the check.
+  if (config.egressProxyUrl) {
+    pinnedDirectAgent ??= createPinnedDirectAgent(egressResolver(), destinationPool);
+    return pinnedDirectAgent;
+  }
   directAgent ??= new Agent({ ...OUTBOUND_HTTP_OPTIONS, connect: { lookup: guardedLookup as never }, factory: destinationPool });
   return directAgent;
 }
@@ -153,8 +168,14 @@ export async function guardedFetch(input: string, opts: GuardedFetchOptions = {}
   const route = opts.route ?? "egress";
   const configuredHost = hostOf(new URL(input));
   const privateHosts = opts.privateFeedHost && config.privateFeedHosts.includes(configuredHost) ? [configuredHost] : [];
-  const check = (target: string) => withinDeadline(assertPublicUrl(target, config.allowPrivateNetworkFetch,
-    proxied(new URL(target), route, privateHosts) ? egressResolver() : undefined, privateHosts), signal);
+  const check = (target: string) => {
+    const next = new URL(target);
+    // A name the proxy skips (a domestic domain, a verified direct host) still needs its real answer:
+    // a fake-IP network answers every name locally. A listed host keeps the system resolver only for
+    // the calls that opted into it (the listing itself); any other call takes the normal egress route.
+    const resolve = config.egressProxyUrl && !config.allowPrivateNetworkFetch && !privateHosts.includes(hostOf(next)) ? egressResolver() : undefined;
+    return withinDeadline(assertPublicUrl(target, config.allowPrivateNetworkFetch, resolve, privateHosts), signal);
+  };
   let url = await check(input);
   const maxRedirects = opts.maxRedirects ?? 5;
   const maxBytes = opts.maxBytes ?? 8 * 1024 * 1024;
