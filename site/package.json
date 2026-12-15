@@ -15,6 +15,7 @@
   "dependencies": {
     "@aihot/crowding": "*",
     "@aihot/movers": "*",
+    "@aihot/monitor": "*",
     "@aihot/newsnow": "*"
   }
 }

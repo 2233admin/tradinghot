@@ -1,8 +1,12 @@
 // The X session is shared: X limits how many searches one logged-in session may start, and a refusal
 // costs the whole session a long cooldown. Every reader of that session counts here — opencli's
 // twitter adapter and Kaze's own X adapter — so one account's search cannot spend the next one's.
-/** Searches one session may start in an hour. Sixty accounts read every two hours need thirty. */
-export const BROWSER_X_SEARCHES_PER_HOUR = 40;
+/**
+ * Searches one session may start in an hour. The site reads seventy-six accounts, most of them every
+ * hour: one search each is 76 an hour, so the session's own budget needs room for that plus a retry.
+ * X counts a session's searches, not its accounts, so this is what the collector may start.
+ */
+export const BROWSER_X_SEARCHES_PER_HOUR = 120;
 /** How long the session rests after X refused a search (opencli's own advice: 15-30 minutes). */
 export const BROWSER_X_COOLDOWN_MS = 15 * 60_000;
 /** The smallest gap between two searches of the session, so a burst never looks like scraping. */

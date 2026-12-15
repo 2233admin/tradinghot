@@ -4,6 +4,7 @@
 import type { ModuleDeclaration } from "@aihot/contracts/modules";
 import crowding from "@aihot/crowding";
 import movers from "@aihot/movers";
+import monitor from "@aihot/monitor";
 import newsnow from "@aihot/newsnow";
 
-export const MODULES: readonly ModuleDeclaration[] = [crowding, movers, newsnow];
+export const MODULES: readonly ModuleDeclaration[] = [crowding, movers, newsnow, monitor];
